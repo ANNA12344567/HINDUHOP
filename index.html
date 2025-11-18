@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Hindu Hop �☁️🐄</title>
+<style>
+body{margin:0;overflow:hidden;background:linear-gradient(#87ceeb,#fff);}
+canvas{display:block;z-index:1;}
+#questionBox{
+  position:absolute;top:35%;left:50%;transform:translate(-50%,-50%);
+  background:#fff;border:3px solid #444;border-radius:12px;
+  box-shadow:0 4px 10px rgba(0,0,0,0.3);
+  padding:20px;display:none;text-align:center;font-family:sans-serif;
+  width:340px;z-index:5;
+}
+#scoreBox{
+  position:absolute;top:10px;left:10px;
+  background:rgba(255,255,255,0.7);
+  padding:8px 12px;border-radius:8px;font-family:sans-serif;z-index:6;
+}
+button{
+  margin:6px;padding:8px 12px;border:none;border-radius:6px;
+  background:#4caf50;color:white;cursor:pointer;
+}
+button:hover{background:#45a049;}
+#celebration{
+  position:absolute;top:0;left:0;width:100%;height:100%;
+  pointer-events:none;display:none;font-size:80px;text-align:center;z-index:4;
+}
+#cry{
+  position:absolute;bottom:10px;left:0;width:100%;
+  height:80px;pointer-events:none;display:none;
+  font-size:80px;text-align:center;z-index:0;
+}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="900" height="600"></canvas>
+<div id="scoreBox">Poeng: <span id="score">0</span> Nivå: <span id="level">1</span></div>
+<div id="questionBox">
+  <p id="questionText"></p>
+  <div id="answers"></div>
+</div>
+<div id="celebration">🐄🎉🎊</div>
+<div id="cry">🐄😭💧</div>
+
+<script>
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+let level=1,score=0,canMove=true;
+let player={x:100,y:500,w:60,h:45,vy:0,onGround:false};
+let gravity=0.5,keys={},clouds=[],answered=new Set(),currentQ=-1;
+
+const celebration=document.getElementById("celebration");
+const cry=document.getElementById("cry");
+
+function showCelebration(){
+  cry.style.display="none";
+  celebration.style.display="block";
+  celebration.style.animation="dance 1s ease-in-out infinite alternate";
+  setTimeout(()=>{celebration.style.display="none";},1500);
+}
+function showCry(){
+  cry.style.display="block";
+  cry.style.animation="shake 0.6s ease-in-out 2";
+  setTimeout(()=>{cry.style.display="none";},1500);
+}
+const style=document.createElement('style');
+style.textContent=`@keyframes dance{from{transform:translateY(0);}to{transform:translateY(-20px);}}
+@keyframes shake{0%{transform:translate(0);}25%{transform:translate(-10px,0);}50%{transform:translate(10px,0);}75%{transform:translate(-10px,0);}100%{transform:translate(0);}}`;
+document.head.appendChild(style);
+
+function shuffle(array){
+  const arr=[...array];
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+
+// --- SPØRSMÅL basert på ALLE BEGREPER fra lista ---
+const qAll=[
+["Hva betyr 'virkelighetsoppfatning'?",["Hvordan man ser på verden og virkeligheten – finnes det noe mer enn det vi kan se?","Hvordan man ber til gudene","Et hellig tempel","En type fest"],0],
+["Hva betyr 'utbredelse'?",["Hvor religionen finnes, og hvor mange som følger den.","Hvordan man feirer høytider","Hvor mange guder som finnes","Et hellig ord"],0],
+["Hva er en 'majoritetsreligion'?",["Den religion flest i landet tilhører.","Den eldste religionen","Den yngste religionen","Den med flest guder"],0],
+["Hva er en 'minoritetsreligion'?",["Den religion minst folk følger i landet.","Den største religionen","Den eldste religionen","Den yngste religionen"],0],
+["Hva betyr 'dharma'?",["Livsoppgave og plikt – å gjøre det som er rett.","Gjenfødelse","En gud","En fest"],0],
+["Hva betyr 'karma'?",["Konsekvensen av handlingene dine.","En gud","Et tempel","En fest"],0],
+["Hva betyr 'samsara'?",["Gjenfødelse/livets sirkel.","En høytid","En hellig bok","En gud"],0],
+["Hva betyr 'atman'?",["Sjelen i hvert menneske, den evige delen.","Et tempel","En prest","En gud"],0],
+["Hva betyr 'brahman'?",["Den guddommelige kraften i alt.","En gud med elefanthode","Et tempel","En bok"],0],
+["Hva er 'Trimurti'?",["De tre hovedgudene: Brahma, Vishnu og Shiva.","Tre prester","Tre hellige skrifter","Tre templer"],0],
+["Hvem er 'Brahma'?",["Skaperen i Trimurti.","Ødeleggeren","Opprettholderen","En hellig by"],0],
+["Hvem er 'Vishnu'?",["Opprettholder og passer på verden.","Ødeleggeren","Skaperen","Gud med elefanthode"],0],
+["Hvem er 'Shiva'?",["Ødelegger for å skape nytt liv.","Opprettholder","Skaper","Gud for dans"],0],
+["Hvem er 'Ganesha'?",["Gud med elefanthode – hjelper mennesker og fjerner hindringer.","Gud for krig","Gud for dans","Gud for kjærlighet"],0],
+["Hva betyr 'avatar'?",["En gud som viser seg på jorda som et menneske eller dyr.","En sjel","Et tempel","En fest"],0],
+["Hva er 'puja/pudja'?",["Tilbedelse eller bønn hjemme eller i et tempel.","En gud","Et tempel","Et hellig ord"],0],
+["Hva betyr 'etikk'?",["Læren om rett og galt.","Bønn","Guddommelig kraft","Feiring"],0],
+["Hva betyr 'moral'?",["Hvordan man faktisk handler i praksis.","Hvordan man ber","Hvordan man leser hellige skrifter","Hvordan man bygger templer"],0],
+["Hva er en 'guru'?",["En religiøs lærer og veileder.","En gud","Et tempel","Et symbol"],0],
+["Hva betyr 'asketisk'?",["Å leve enkelt uten luksus for å bli mer åndelig.","Å feire gudene","Å bygge templer","Å lese hellige skrifter"],0],
+["Hva er 'brahminer'?",["Prester og lærde innen hinduismen.","Hellige skrifter","Dansere","Guder"],0],
+["Hva er 'divali'?",["En lysfest hinduene feirer.","Et tempel","En gud","En bok"],0],
+["Hva betyr 'arkitektur'?",["Hvordan templer og hellige bygg er laget.","En type bønn","En gud","En fest"],0],
+["Hva er et 'tempel'?",["Et hellig hus der hinduene kan be til gudene sine.","En hellig bok","En gud","Et symbol"],0],
+["Hva er et 'alter'?",["Et bord der man legger offergaver og ber.","En bok","Et tempel","En gud"],0],
+["Hva betyr 'symbol'?",["Et tegn eller bilde som har en dyp mening.","Et tempel","Et dyr","Et hellig sted"],0],
+["Hva betyr 'utsmykning'?",["Pynt og dekor som brukes i hellige hus og rom.","Et rituale","En bok","En gud"],0],
+["Hva betyr 'mantra'?",["Et hellig ord brukt i bønn eller meditasjon.","Et tempel","En fest","Et symbol"],0],
+["Hva er 'yoga'?",["Øvelser og meditasjon for å forene kropp og sjel.","Et tempel","En gud","En bok"],0],
+["Hva er en 'yogi'?",["En person som praktiserer yoga.","En gud","En prest","En bok"],0],
+["Hva betyr 'mangfold'?",["At det finnes mange ulike religioner og mennesker.","Bare én tro","Bare én gud","Bare én bok"],0],
+["Hva er en 'tilhenger'?",["En som følger en religion.","En gud","En prest","Et tempel"],0],
+["Hva betyr 'arbeidsinnvandring'?",["Når folk flytter til et annet land for å jobbe – og tar med tro og tradisjoner.","Når man ber til gudene","Når man bygger tempel","Når man leser hellige skrifter"],0],
+["Hva er 'Hare Krishna'?",["En bevegelse i hinduismen som dyrker Krishna.","En bok","En gud","Et tempel"],0],
+["Hva betyr 'åndelighet'?",["Søken etter mening eller kontakt med noe større enn seg selv.","En fest","Et tempel","En bok"],0]
+];
+
+// Del alle spørsmål inn i 10 nivåer á 4 spørsmål
+const levels=[];
+for(let i=0;i<10;i++){
+  const qset=qAll.slice(i*4,i*4+4);
+  levels.push({
+    clouds:[
+      {x:120,y:550,w:130,h:40,qi:0},
+      {x:350,y:450,w:130,h:40,qi:1},
+      {x:580,y:350,w:130,h:40,qi:2},
+      {x:750,y:250,w:130,h:40,qi:3}
+    ],
+    questions:qset
+  });
+}
+clouds=JSON.parse(JSON.stringify(levels[0].clouds));
+
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+function showQuestion(i){
+  canMove=false;
+  const q=levels[level-1].questions[i];
+  const answersWithIndex=q[1].map((ans,idx)=>({text:ans,idx:idx}));
+  const shuffled=shuffle(answersWithIndex);
+  document.getElementById("questionText").textContent=q[0];
+  const aDiv=document.getElementById("answers");
+  aDiv.innerHTML="";
+  shuffled.forEach(a=>{
+    const b=document.createElement("button");
+    b.textContent=a.text;
+    b.onclick=()=>checkAnswer(a.idx,q[2],i);
+    aDiv.appendChild(b);
+  });
+  document.getElementById("questionBox").style.display="block";
+}
+
+function checkAnswer(chosen,correct,idx){
+  if(chosen===correct){
+    score++;
+    showCelebration();
+    answered.add(idx);
+    document.getElementById("questionBox").style.display="none";
+    canMove=true;
+    if(answered.size===clouds.length)nextLevel();
+  } else {
+    score=Math.max(0,score-1);
+    showCry();
+  }
+  document.getElementById("score").textContent=score;
+  currentQ=-1;
+}
+
+function nextLevel(){
+  if(level<10){
+    level++;
+    document.getElementById("level").textContent=level;
+    answered.clear();
+    clouds=JSON.parse(JSON.stringify(levels[level-1].clouds));
+    player.x=100;player.y=500;player.vy=0;
+    alert("Level up! 🌼 Du er nå på nivå "+level);
+  } else {
+    alert("Gratulerer! Du har fullført alle nivåene! 🕉️ Totalt "+score+" poeng!");
+    location.reload();
+  }
+}
+
+// --- Tegning ---
+function drawElephant(x,y){
+  ctx.fillStyle="#ff4fa3"; // sterk rosa
+  ctx.beginPath();ctx.ellipse(x+30,y+25,28,20,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+55,y+20,15,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.moveTo(x+68,y+25);
+  ctx.quadraticCurveTo(x+85,y+35,x+65,y+40);
+  ctx.lineWidth=5;ctx.strokeStyle="#ff4fa3";ctx.stroke();
+  ctx.fillRect(x+15,y+40,8,10);
+  ctx.fillRect(x+35,y+40,8,10);
+  ctx.fillRect(x+50,y+40,8,10);
+  ctx.fillStyle="#ffd700";
+  ctx.beginPath();
+  ctx.moveTo(x+43,y+3);
+  ctx.lineTo(x+47,y+12);
+  ctx.lineTo(x+51,y+3);
+  ctx.lineTo(x+55,y+12);
+  ctx.lineTo(x+59,y+3);
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle="#d4af37";ctx.stroke();
+  ctx.fillStyle="white";ctx.beginPath();ctx.arc(x+60,y+15,4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="black";ctx.beginPath();ctx.arc(x+61,y+15,2,0,Math.PI*2);ctx.fill();
+}
+function drawCloud(x,y,w,h){
+  const grad=ctx.createRadialGradient(x+w/2,y+h/2,w/4,x+w/2,y+h/2,w/1.5);
+  grad.addColorStop(0,"#fff");grad.addColorStop(1,"#d0ecff");
+  ctx.fillStyle=grad;
+  ctx.beginPath();
+  ctx.ellipse(x+w/2,y+h/2,w/2,h/3,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x+w/3,y+h/3,w/4,h/3,0,0,Math.PI*2);
+  ctx.ellipse(x+(w*2)/3,y+h/3,w/4,h/3,0,0,Math.PI*2);
+  ctx.fillStyle="rgba(255,255,255,0.95)";ctx.fill();
+}
+function drawBackground(){
+  ctx.globalAlpha=0.1;
+  ctx.font="bold 120px serif";
+  ctx.fillText("🕉️",700,120);
+  ctx.fillText("🐘",100,200);
+  ctx.fillText("🌸",400,150);
+  ctx.fillText("🙏",200,500);
+  ctx.globalAlpha=1;
+}
+
+function update(){
+  if(!canMove)return;
+  if(keys["ArrowLeft"])player.x-=4;
+  if(keys["ArrowRight"])player.x+=4;
+  if(keys["ArrowUp"]&&player.onGround){player.vy=-10;player.onGround=false;}
+  player.vy+=gravity;player.y+=player.vy;player.onGround=false;
+  clouds.forEach(c=>{
+    if(player.x+player.w>c.x&&player.x<c.x+c.w&&
+       player.y+player.h>c.y&&player.y+player.h<c.y+c.h+10&&player.vy>=0){
+      player.y=c.y-player.h;player.vy=0;player.onGround=true;
+      if(!answered.has(c.qi)&&currentQ===-1){currentQ=c.qi;showQuestion(currentQ);}
+    }
+  });
+  if(player.y>canvas.height){player.x=100;player.y=500;player.vy=0;}
+}
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBackground();
+  clouds.forEach(c=>drawCloud(c.x,c.y,c.w,c.h));
+  drawElephant(player.x,player.y);
+}
+function loop(){update();draw();requestAnimationFrame(loop);}
+loop();
+</script>
+</body>
+</html>
